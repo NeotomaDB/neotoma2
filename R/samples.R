@@ -86,7 +86,7 @@ setMethod(
       "Calibrated radiocarbon years BP",
       "Radiocarbon years BP", "Varve years BP"
     )
-    ids <- getids(x)
+    dsid_label <- datasets(x)@datasets[[1]]$datasetid
     # Check the chronologies to make sure everything is okay:
     if (length(chronologies(x)) > 0) {
       # This pulls the chronology IDs, then applies the Neotoma
@@ -117,49 +117,52 @@ setMethod(
       # exists either multiple default chronologies for the same
       # time-frame or, alternately, no default chronology.
       all_na <- all(is.na(defaultchron$order))
-      max_order <- max(defaultchron$order, na.rm = TRUE)
-      if (sum(defaultchron$order == max_order, na.rm = TRUE) > 1) {
-        if (any(is.na(defaultchron$dateprepared))) {
-          high_chron <- defaultchron$order == max_order
-          newmax_order <- which.max(defaultchron$chronologyid[high_chron])
-          defaultchron$order[high_chron][newmax_order] <- max_order + 1
-        } else {
-          newmax_order <- which.max(defaultchron$dateprepared[
-            defaultchron$order == max_order
-          ])
-          defaultchron$order[defaultchron$order == max_order][
-            newmax_order
-          ] <- max_order + 1
+      if (!all_na) {
+        max_order <- max(defaultchron$order, na.rm = TRUE)
+        high_chron <- which(defaultchron$order == max_order)
+        if (length(high_chron) > 1) {
+          if (any(is.na(defaultchron$dateprepared[high_chron]))) {
+            newmax_order <- which.max(defaultchron$chronologyid[high_chron])
+          } else {
+            newmax_order <- which.max(defaultchron$dateprepared[high_chron])
+          }
+          if (length(newmax_order) > 0) {
+            defaultchron$order[high_chron[newmax_order]] <- max_order + 1
+          }
         }
       }
       # Did the user request a chronology by name that actually exists here?
       chron_exists <- !is.null(chronname) &&
         chronname %in% defaultchron$chronologyname
-      if (all_na == TRUE) {
-        warnsite <- sprintf(
-          "The dataset %s has no default chronologies.",
-          ids$datasetid[1]
-        )
-        warning(warnsite)
-      } else if (chron_exists) {
+      if (chron_exists) {
         # The user explicitly requested a chronology and it is present.
-        matches <- defaultchron$chronologyname == chronname
-        if (sum(matches, na.rm = TRUE) > 1) {
-          defaultchron <- defaultchron[matches, ][1, ]
+        matches <- which(defaultchron$chronologyname == chronname)
+        if (length(matches) > 1) {
+          defaultchron <- defaultchron[matches[1], ]
           warnsite <- sprintf(
             "The dataset %s has multiple chronologies matching
                                chronname %s. Chronology %s has been used.",
-            ids$datasetid[1], chronname,
+            dsid_label, chronname,
             defaultchron$chronologyid
           )
           warning(warnsite)
         } else {
           defaultchron <- defaultchron[matches, ]
         }
+      } else if (all_na) {
+        warnsite <- sprintf(
+          "The dataset %s has no default chronologies.",
+          dsid_label
+        )
+        warning(warnsite)
+        default_idx <- which(defaultchron$isdefault)
+        defaultchron <- defaultchron[
+          if (length(default_idx) > 0) default_idx[1] else 1,
+        ]
       } else if (sum(defaultchron$order == max_order, na.rm = TRUE) > 1) {
         warnsite <- sprintf(
           "The dataset %s has multiple default chronologies.
-                             Chronology %s has been used.", ids$datasetid[1],
+                             Chronology %s has been used.", dsid_label,
           defaultchron$chronologyid[
             which.max(defaultchron$order)
           ]
@@ -172,7 +175,7 @@ setMethod(
           warnsite <- sprintf(
             "The dataset %s has no chronology matching
                                chronname %s. Default chronology %s has been
-                               used.", ids$datasetid[1], chronname,
+                               used.", dsid_label, chronname,
             defaultchron$chronologyid
           )
           warning(warnsite)
